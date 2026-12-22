@@ -21,7 +21,23 @@ jobs:
         id: project
         shell: bash
         run: |
-          ZIP_FILE="$(git log -1 --name-only --pretty=format: -- 'mangala*.zip' | grep -E '^mangala.*\.zip$' | head -n 1)"
+          # Prefer a ZIP changed by the commit that triggered this run.
+          ZIP_FILE="$(jq -r '[.head_commit.added[]?, .head_commit.modified[]?] | map(select(test("(?i)^mangala.*\\.zip$"))) | .[-1] // empty' "$GITHUB_EVENT_PATH")"
+
+          # For manual runs or workflow-only commits, select the ZIP with
+          # the newest commit timestamp, not alphabetically or by checkout time.
+          if [ -z "$ZIP_FILE" ]; then
+            best_time=0
+            for file in mangala*.zip; do
+              [ -f "$file" ] || continue
+              file_time="$(git log -1 --format=%ct -- "$file")"
+              if [ -n "$file_time" ] && [ "$file_time" -gt "$best_time" ]; then
+                best_time="$file_time"
+                ZIP_FILE="$file"
+              fi
+            done
+          fi
+
           if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
             echo "No Mangala project ZIP found."
             exit 1
