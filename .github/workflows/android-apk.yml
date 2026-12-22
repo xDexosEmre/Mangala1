@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'mangala.zip'
+      - 'mangala*.zip'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -17,12 +17,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Select newest uploaded project ZIP
+        id: project
+        shell: bash
+        run: |
+          ZIP_FILE="$(git log -1 --name-only --pretty=format: -- 'mangala*.zip' | grep -E '^mangala.*\.zip$' | head -n 1)"
+          if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
+            echo "No Mangala project ZIP found."
+            exit 1
+          fi
+          echo "Using: $ZIP_FILE"
+          echo "zip_file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Extract Android project
         run: |
           mkdir -p android-project
-          unzip -q mangala.zip -d android-project
+          unzip -q "${{ steps.project.outputs.zip_file }}" -d android-project
           echo "Project files:"
-          find android-project -maxdepth 4 -type f | sort
+          find android-project -maxdepth 5 -type f | sort
           test -f android-project/settings.gradle || test -f android-project/settings.gradle.kts
 
       - name: Set up JDK
